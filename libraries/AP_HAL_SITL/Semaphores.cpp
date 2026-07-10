@@ -22,11 +22,15 @@ Semaphore::Semaphore()
 bool Semaphore::give()
 {
     take_count--;
-    if (pthread_mutex_unlock(&_lock) != 0) {
-        AP_HAL::panic("Bad semaphore usage");
-    }
+    // clear the owner while we still hold the lock.  If this is done after
+    // the unlock another thread can take the lock and set itself as owner in
+    // the window before we clear it, and we then clobber its ownership -
+    // causing a spurious "Wrong owner" panic in that thread's check_owner().
     if (take_count == 0) {
         owner = (pthread_t)-1;
+    }
+    if (pthread_mutex_unlock(&_lock) != 0) {
+        AP_HAL::panic("Bad semaphore usage");
     }
     return true;
 }
