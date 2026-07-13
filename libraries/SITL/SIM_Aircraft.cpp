@@ -100,6 +100,18 @@ void Aircraft::set_start_location(const Location &start_loc, const float start_y
 #endif
 
     dcm.from_euler(0.0f, 0.0f, radians(home_yaw));
+
+#if AP_SIM_PRECLAND_ENABLED
+    // Seed the precland beacon's default location from home, once, on this
+    // main-thread setup path (as the old SITL_State set_precland() hook did).
+    // set_default_location() only takes effect while the location is unset, so
+    // this is a no-op once the user has set SIM_PLD_LAT/LON.  It must NOT be
+    // driven from the per-frame physics path (update_external_payload), which
+    // corrupts the location the vehicle's PrecLand backend reads.
+    if (sitl != nullptr) {
+        sitl->precland_sim.set_default_location(home.lat * 1.0e-7f, home.lng * 1.0e-7f, static_cast<int16_t>(home_yaw));
+    }
+#endif
 }
 
 /*
@@ -1129,11 +1141,13 @@ void Aircraft::update_external_payload(const struct sitl_input &input)
 {
     external_payload_mass = 0;
 
+#if AP_SIM_SPRAYER_ENABLED
     // update sprayer
     if (sitl->sprayer_sim.is_enabled()) {
         sitl->sprayer_sim.update(input);
         external_payload_mass += sitl->sprayer_sim.payload_mass();
     }
+#endif  // AP_SIM_SPRAYER_ENABLED
 
     {
         const float range = rangefinder_range();
@@ -1148,39 +1162,49 @@ void Aircraft::update_external_payload(const struct sitl_input &input)
     // update i2c
     sitl->i2c_sim.update(*this);
 
+#if AP_SIM_BUZZER_ENABLED
     // update buzzer
     if (sitl->buzzer_sim.is_enabled()) {
         sitl->buzzer_sim.update(input);
     }
+#endif  // AP_SIM_BUZZER_ENABLED
 
     // update grippers
+#if AP_SIM_GRIPPER_ENABLED
     if (sitl->gripper_sim.is_enabled()) {
         sitl->gripper_sim.set_alt(hagl());
         sitl->gripper_sim.update(input);
         external_payload_mass += sitl->gripper_sim.payload_mass();
     }
+#endif  // AP_SIM_GRIPPER_ENABLED
+#if AP_SIM_GRIPPER_EPM_ENABLED
     if (sitl->gripper_epm_sim.is_enabled()) {
         sitl->gripper_epm_sim.update(input);
         external_payload_mass += sitl->gripper_epm_sim.payload_mass();
     }
+#endif  // AP_SIM_GRIPPER_EPM_ENABLED
 
+#if AP_SIM_PARACHUTE_ENABLED
     // update parachute
     if (sitl->parachute_sim.is_enabled()) {
         sitl->parachute_sim.update(input);
         // TODO: add drag to vehicle, presumably proportional to velocity
     }
+#endif  // AP_SIM_PARACHUTE_ENABLED
 
-    // update precland.  The beacon default location is seeded from home
-    // (set_default_location is idempotent); the sim is also consumed directly
-    // by the IRLock / PrecLand SITL backends, so it must stay seeded regardless
-    // of whether the sim is "enabled".
-    sitl->precland_sim.set_default_location(home.lat * 1.0e-7f, home.lng * 1.0e-7f, static_cast<int16_t>(get_home_yaw()));
+#if AP_SIM_PRECLAND_ENABLED
+    // update precland.  The beacon's default location is seeded from home once
+    // in set_start_location(), NOT here: re-seeding from this per-physics-frame
+    // path corrupts the beacon location that the vehicle's PrecLand backend
+    // reads (the sim is consumed directly by the IRLock / PrecLand SITL
+    // backends), so the target is never acquired.
     if (sitl->precland_sim.is_enabled()) {
         sitl->precland_sim.update(get_location());
         if (sitl->precland_sim._over_precland_base) {
             local_ground_level += sitl->precland_sim._device_height;
         }
     }
+#endif  // AP_SIM_PRECLAND_ENABLED
 
     // update RichenPower generator
     if (richenpower) {
