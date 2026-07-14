@@ -99,7 +99,7 @@ static TSYS03 tsys03;
 static MCP9600 mcp9600;
 #endif
 #if AP_SIM_ICM40609_ENABLED
-static ICM40609 icm40609;
+static ICM40609_I2C icm40609_i2c;
 #endif
 #if AP_SIM_MS5525_ENABLED
 static MS5525 ms5525;
@@ -166,7 +166,7 @@ struct i2c_device_at_address {
     { 0, 0x71, maxsonari2cxl_2 }, // RNGFNDx_TYPE = 2, RNGFNDx_ADDR = 113
 #endif
 #if AP_SIM_ICM40609_ENABLED
-    { 1, 0x01, icm40609 },
+    { 1, 0x01, icm40609_i2c },
 #endif
 #if AP_SIM_TEMPERATURE_SHT3X_ENABLED
     { 1, 0x44, sht3x },
@@ -233,6 +233,11 @@ struct i2c_device_at_address {
 
 void I2C::init()
 {
+    if (initialised) {
+        return;
+    }
+    initialised = true;
+
     for (auto &i : i2c_devices) {
         i.device.init();
     }
@@ -258,6 +263,8 @@ void I2C::init()
 
 void I2C::update(const class Aircraft &aircraft)
 {
+    init();  // lazily set up the device table on first use
+
     for (auto daa : i2c_devices) {
         daa.device.update(aircraft);
     }
@@ -282,6 +289,8 @@ int I2C::ioctl_rdwr(i2c_rdwr_ioctl_data *data)
 
 int I2C::ioctl(uint8_t ioctl_type, void *data)
 {
+    init();  // lazily set up the device table on first use
+
     switch ((IOCtlType) ioctl_type) {
     case IOCtlType::RDWR:
         return ioctl_rdwr((i2c_rdwr_ioctl_data*)data);
