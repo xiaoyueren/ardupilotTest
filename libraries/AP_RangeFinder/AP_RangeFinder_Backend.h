@@ -103,6 +103,10 @@ protected:
     RangeFinder::Type _backend_type;
 
     virtual MAV_DISTANCE_SENSOR _get_mav_distance_sensor_type() const = 0;
+
+    // return true if rangefinder should be powered down
+    bool should_power_down() const;
+
 };
 
 #endif  // AP_RANGEFINDER_ENABLED
