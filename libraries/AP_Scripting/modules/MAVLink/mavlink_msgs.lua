@@ -37,11 +37,20 @@ function mavlink_msgs.decode_header(message)
   -- fetch the incompat/compat flags
   result.incompat_flags, result.compat_flags = string.unpack("<BB", message, 5)
 
-  -- fetch seq/sysid/compid
-  result.seq, result.sysid, result.compid = string.unpack("<BBB", message, 7)
+  -- fetch seq/sysid/compid, sysid is 32 bits to support MAVLink2.1
+  result.seq = string.unpack("<B", message, 7)
+  result.sysid = string.unpack("<I4", message, 8)
+  result.compid = string.unpack("<B", message, 12)
 
   -- fetch the message id
-  result.msgid = string.unpack("<I3", message, 10)
+  result.msgid = string.unpack("<I3", message, 13)
+
+  -- extended target from the MAVLink2.1 TARGETTED header, stored at the
+  -- end of the C structure
+  if (result.incompat_flags & 0x04) ~= 0 then
+    result.target_sysid = string.unpack("<I4", message, 295)
+    result.target_compid = string.unpack("<B", message, 299)
+  end
 
   return result
 end
@@ -80,7 +89,19 @@ function mavlink_msgs.decode(message, msg_map)
     -- crc of payload and header values
     local crc_buffer
     if result.protocol_version == 2 then
-      crc_buffer = string.sub(message, 4, 12 + result.payload_length)
+      -- reconstruct the wire header; the structure holds a 4 byte sysid
+      -- but the wire form is 1 byte unless MAVLINK_IFLAG_SYSID32 is set
+      crc_buffer = string.sub(message, 4, 7)
+      if (result.incompat_flags & 0x02) ~= 0 then
+        crc_buffer = crc_buffer .. string.sub(message, 8, 11)
+      else
+        crc_buffer = crc_buffer .. string.sub(message, 8, 8)
+      end
+      crc_buffer = crc_buffer .. string.sub(message, 12, 15)
+      if (result.incompat_flags & 0x04) ~= 0 then
+        crc_buffer = crc_buffer .. string.sub(message, 295, 299)
+      end
+      crc_buffer = crc_buffer .. string.sub(message, 16, 15 + result.payload_length)
 
     else
       -- V1 does not include all fields on the wire
@@ -90,7 +111,7 @@ function mavlink_msgs.decode(message, msg_map)
       crc_buffer = crc_buffer .. string.char(result.compid)
       crc_buffer = crc_buffer .. string.char(result.msgid)
       if result.payload_length > 0 then
-        crc_buffer = crc_buffer .. string.sub(message, 13, 12 + result.payload_length)
+        crc_buffer = crc_buffer .. string.sub(message, 16, 15 + result.payload_length)
       end
 
     end
@@ -104,7 +125,7 @@ function mavlink_msgs.decode(message, msg_map)
   end
 
   -- map all the fields out
-  local offset = 13
+  local offset = 16
   for _,v in ipairs(message_map.fields) do
     if v[3] then
       result[v[1]] = {}
