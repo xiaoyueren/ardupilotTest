@@ -139,12 +139,12 @@ Vector2f cross_track_reference_xy(const Vector2f& vel_desired, float vel_max,
                                   const Vector2f& accel_desired, float accel_max);
 
 // Limits a 2D acceleration vector to prioritize lateral (cross-track) acceleration over longitudinal (in-track) acceleration.
-// - `vel` defines the current direction of motion (used to split the acceleration).
+// - `cross_track_ref` sets the reference direction used to split the acceleration: the in-track component is parallel to it and the cross-track component is perpendicular.
 // - `accel` is modified in-place to remain within `accel_max`.
-// - If the full acceleration vector exceeds `accel_max`, it is reshaped to prioritize lateral correction.
-// - If `vel` is zero, a simple magnitude limit is applied.
+// - If the full acceleration vector exceeds `accel_max`, it is reshaped to prioritize the cross-track component.
+// - If `cross_track_ref` is zero, a simple magnitude limit is applied.
 // Returns true if the acceleration vector was modified.
-bool limit_accel_xy(const Vector2f& vel, Vector2f& accel, float accel_max);
+bool limit_accel_xy(const Vector2f& cross_track_ref, Vector2f& accel, float accel_max);
 
 // Limits a 2D acceleration vector with direction-dependent prioritisation.
 // - Acceleration is decomposed into along-track (parallel to velocity) and cross-track components.

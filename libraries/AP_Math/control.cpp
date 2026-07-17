@@ -450,12 +450,12 @@ Vector2f cross_track_reference_xy(const Vector2f& vel_desired, float vel_max,
 }
 
 // Limits a 2D acceleration vector to prioritize lateral (cross-track) acceleration over longitudinal (in-track) acceleration.
-// - `vel` defines the current direction of motion (used to split the acceleration).
+// - `cross_track_ref` sets the reference direction used to split the acceleration: the in-track component is parallel to it and the cross-track component is perpendicular.
 // - `accel` is modified in-place to remain within `accel_max`.
-// - If the full acceleration vector exceeds `accel_max`, it is reshaped to prioritize lateral correction.
-// - If `vel` is zero, a simple magnitude limit is applied.
+// - If the full acceleration vector exceeds `accel_max`, it is reshaped to prioritize the cross-track component.
+// - If `cross_track_ref` is zero, a simple magnitude limit is applied.
 // Returns true if the acceleration vector was modified.
-bool limit_accel_xy(const Vector2f& vel, Vector2f& accel, float accel_max)
+bool limit_accel_xy(const Vector2f& cross_track_ref, Vector2f& accel, float accel_max)
 {
     // check accel_max is defined
     if (!is_positive(accel_max)) {
@@ -463,16 +463,16 @@ bool limit_accel_xy(const Vector2f& vel, Vector2f& accel, float accel_max)
     }
     // limit acceleration to accel_max while prioritizing cross track acceleration
     if (accel.length_squared() > sq(accel_max)) {
-        if (vel.is_zero()) {
-            // We do not have a direction of travel so do a simple vector length limit
+        if (cross_track_ref.is_zero()) {
+            // We do not have a reference direction so do a simple vector length limit
             accel.limit_length(accel_max);
         } else {
-            // calculate acceleration in the direction of and perpendicular to the velocity input
-            const Vector2f vel_unit = vel.normalized();
-            // acceleration in the direction of travel
-            float accel_dir = vel_unit * accel;
+            // calculate acceleration along and perpendicular to the reference direction
+            const Vector2f ref_unit = cross_track_ref.normalized();
+            // acceleration along the reference direction (in-track)
+            float accel_dir = ref_unit * accel;
             // cross track acceleration
-            Vector2f accel_cross = accel - (vel_unit * accel_dir);
+            Vector2f accel_cross = accel - (ref_unit * accel_dir);
             if (accel_cross.limit_length(accel_max)) {
                 accel_dir = 0.0;
             } else {
@@ -481,7 +481,7 @@ bool limit_accel_xy(const Vector2f& vel, Vector2f& accel, float accel_max)
                 float accel_max_dir = safe_sqrt(sq(accel_max) - accel_cross.length_squared());
                 accel_dir = constrain_float(accel_dir, -accel_max_dir, accel_max_dir);
             }
-            accel = accel_cross + vel_unit * accel_dir;
+            accel = accel_cross + ref_unit * accel_dir;
         }
         return true;
     }
