@@ -764,7 +764,11 @@ void AC_PosControl::NE_update_controller()
     const float accel_max_mss = angle_rad_to_accel_mss(angle_max_rad);
     // Save unbounded target for use in "limited" check (not unit-consistent with z!)
     _limit_vector_ned.xy() = _accel_target_ned_mss.xy();
-    if (!limit_accel_xy(_vel_desired_ned_ms.xy(), _accel_target_ned_mss.xy(), accel_max_mss)) {
+    // Build the cross-track reference vector that limit_accel_xy uses to prioritise
+    // the cross-track component of the target acceleration.
+    const Vector2f cross_track_ref_ne = cross_track_reference_xy(_vel_desired_ned_ms.xy(), _vel_max_ne_ms,
+                                                                 _accel_desired_ned_mss.xy(), _accel_max_ne_mss);
+    if (!limit_accel_xy(cross_track_ref_ne, _accel_target_ned_mss.xy(), accel_max_mss)) {
         // _accel_target_ned_mss was not limited so we can zero the xy limit vector
         _limit_vector_ned.xy().zero();
     }
