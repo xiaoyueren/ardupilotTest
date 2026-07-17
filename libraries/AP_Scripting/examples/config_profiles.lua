@@ -718,7 +718,7 @@ local function handle_param_setting()
       end
 
       if gcs_allow_set == false then -- we are in change of param setting
-         local param_value, _, _, param_id, _ = string.unpack("<fBBc16B", string.sub(msg, 13, 36))
+         local param_value, _, _, param_id, _ = string.unpack("<fBBc16B", string.sub(msg, 16, 39))
          param_id = string.gsub(param_id, string.char(0), "")
 
          handle_param_set(param_id, param_value)
