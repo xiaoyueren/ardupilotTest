@@ -630,5 +630,40 @@ TEST(Control, test_limit_accel)
     sigaction(SIGFPE, &old_sa_fpe, nullptr);
 }
 
+TEST(Control, test_cross_track_reference)
+{
+    // Aligned inputs -> the normalised sum is larger (terms add constructively).
+    // vel_norm = (0.5,0), accel_norm = (0.5,0) -> (1,0).
+    Vector2f r = cross_track_reference_xy(Vector2f{4.0f, 0.0f}, 8.0f, Vector2f{2.0f, 0.0f}, 4.0f);
+    EXPECT_FLOAT_EQ(r.x, 1.0f);
+    EXPECT_FLOAT_EQ(r.y, 0.0f);
+
+    // Opposing inputs -> the difference is larger, so the reference does not collapse.
+    // vel_norm = (1,0), accel_norm = (-1,0): sum = 0, difference = (2,0).
+    r = cross_track_reference_xy(Vector2f{8.0f, 0.0f}, 8.0f, Vector2f{-4.0f, 0.0f}, 4.0f);
+    EXPECT_FLOAT_EQ(r.x, 2.0f);
+    EXPECT_FLOAT_EQ(r.y, 0.0f);
+
+    // Perpendicular inputs -> |sum| == |difference|; the sum is returned on the tie.
+    r = cross_track_reference_xy(Vector2f{8.0f, 0.0f}, 8.0f, Vector2f{0.0f, 4.0f}, 4.0f);
+    EXPECT_FLOAT_EQ(r.x, 1.0f);
+    EXPECT_FLOAT_EQ(r.y, 1.0f);
+
+    // Zero velocity maximum drops the velocity term; reference follows accel only.
+    r = cross_track_reference_xy(Vector2f{5.0f, 0.0f}, 0.0f, Vector2f{0.0f, 2.0f}, 4.0f);
+    EXPECT_FLOAT_EQ(r.x, 0.0f);
+    EXPECT_FLOAT_EQ(r.y, 0.5f);
+
+    // Zero acceleration maximum drops the accel term; reference follows velocity only.
+    r = cross_track_reference_xy(Vector2f{4.0f, 0.0f}, 8.0f, Vector2f{9.0f, 9.0f}, 0.0f);
+    EXPECT_FLOAT_EQ(r.x, 0.5f);
+    EXPECT_FLOAT_EQ(r.y, 0.0f);
+
+    // Both maxima zero -> zero reference.
+    r = cross_track_reference_xy(Vector2f{3.0f, 4.0f}, 0.0f, Vector2f{5.0f, 6.0f}, 0.0f);
+    EXPECT_FLOAT_EQ(r.x, 0.0f);
+    EXPECT_FLOAT_EQ(r.y, 0.0f);
+}
+
 AP_GTEST_MAIN()
 int hal = 0;

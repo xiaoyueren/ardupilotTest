@@ -430,6 +430,25 @@ void shape_angle_vel_accel(float angle_desired, float angle_vel_desired, float a
     shape_pos_vel_accel( angle_desired_wrapped, angle_vel_desired, angle_accel_desired, angle, angle_vel, angle_accel, angle_vel_min, angle_vel_max, -angle_accel_max, angle_accel_max, angle_jerk_max, dt, limit_total); 
 }
 
+// Builds the cross-track reference vector consumed by limit_accel_xy to decide which
+// component of the target acceleration to prioritise (limit_accel_xy prioritises
+// acceleration perpendicular to this reference). The desired velocity and desired
+// acceleration are each normalised by their own maximum so the two different-unit
+// quantities are weighted comparably; each division is guarded against a zero
+// maximum, in which case that term simply drops out. The normalised terms are then
+// combined, taking whichever of their sum or difference is larger so they add
+// constructively and the reference never collapses toward zero unless both inputs
+// are zero.
+Vector2f cross_track_reference_xy(const Vector2f& vel_desired, float vel_max,
+                                  const Vector2f& accel_desired, float accel_max)
+{
+    const Vector2f vel_norm   = is_positive(vel_max)   ? vel_desired   / vel_max   : Vector2f{};
+    const Vector2f accel_norm = is_positive(accel_max) ? accel_desired / accel_max : Vector2f{};
+    const Vector2f sum        = vel_norm + accel_norm;
+    const Vector2f difference = vel_norm - accel_norm;
+    return (sum.length_squared() >= difference.length_squared()) ? sum : difference;
+}
+
 // Limits a 2D acceleration vector to prioritize lateral (cross-track) acceleration over longitudinal (in-track) acceleration.
 // - `vel` defines the current direction of motion (used to split the acceleration).
 // - `accel` is modified in-place to remain within `accel_max`.
